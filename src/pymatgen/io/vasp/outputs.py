@@ -4547,7 +4547,7 @@ class Oszicar:
                     header = line.strip().replace("d eps", "deps").split()
                 elif line.strip() != "":
                     # remove space first and apply field agnostic extraction
-                    matches = re.findall(ionic_general_pattern, re.sub(r"d E ", "dE", line))
+                    matches = re.findall(ionic_general_pattern, re.sub(r"d E ", "dE", "N="+line))
                     ionic_steps.append({key: float(value) for key, value in matches})
 
         self.electronic_steps = electronic_steps
