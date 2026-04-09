@@ -4532,13 +4532,15 @@ class Oszicar:
         ionic_general_pattern = re.compile(r"(\w+)=\s*(\S+)")
         electronic_pattern = re.compile(r"\s*\w+\s*:(.*)")
 
-        header: list = []
         with zopen(filename, mode="rt", encoding="utf-8") as file:
+            header: list = []
+            N_ion = 1
             line: str
             for line in file:  # type:ignore[assignment]
                 if match := electronic_pattern.match(line.strip()):
                     tokens = match[1].split()
                     data = {header[idx]: smart_convert(header[idx], tokens[idx]) for idx in range(len(tokens))}
+                    data["N_ion"] = N_ion
                     if tokens[0] == "1":
                         electronic_steps.append([data])
                     else:
@@ -4549,6 +4551,8 @@ class Oszicar:
                     # remove space first and apply field agnostic extraction
                     matches = re.findall(ionic_general_pattern, re.sub(r"d E ", "dE", "N="+line))
                     ionic_steps.append({key: float(value) for key, value in matches})
+                    ionic_steps[-1]["N"] = int(ionic_steps[-1]["N"])
+                    N_ion = ionic_steps[-1]["N"]+1
 
         self.electronic_steps = electronic_steps
         self.ionic_steps = ionic_steps
