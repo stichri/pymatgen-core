@@ -4907,6 +4907,71 @@ class Structure(IStructure, collections.abc.MutableSequence):
         self._sites = sites
         return self
 
+    def pad_trans_symm_sites(
+        self,
+        padding: float = 0.01,
+        pad_dir: Sequence[bool] = (True,True,True)
+    ) -> Self:
+        """Adds translational images of sites within the given padding
+         distance inside the unit cell in the given lattice directions for
+         visualization purposes. A new site property "pad_tag" is added,
+         being 0 for original sites and 1 for padding sites.
+
+        Args:
+            padding (float): Inner distance to unit cell in Å.
+            pad_dir (3-tuple): Bools indicating lattice directions to pad.
+
+        Returns:
+            Structure: self containing newly padded sites.
+        """
+        self.add_site_property('pad_tag', [0 for _ in self._sites])
+        if len(pad_dir) != 3:
+            raise ValueError(f"{pad_dir=} must contain exactly three boolean values")
+
+        lattice_matrix = np.array(self.lattice.matrix, dtype=float)
+        face_heights = np.empty(3, dtype=float)
+        for axis in range(3):
+            other_axes = [idx for idx in range(3) if idx != axis]
+            face_normal = np.cross(lattice_matrix[other_axes[0]], lattice_matrix[other_axes[1]])
+            normal_norm = np.linalg.norm(face_normal)
+            if normal_norm == 0:
+                raise ValueError("Cannot pad sites for a degenerate lattice")
+            face_heights[axis] = abs(np.dot(lattice_matrix[axis], face_normal / normal_norm))
+
+        padded_sites: list[PeriodicSite] = []
+        for site in self._sites:
+            frac_coords = np.mod(site.frac_coords, 1)
+            axis_translations: list[tuple[int, ...]] = []
+            for axis, should_pad in enumerate(pad_dir):
+                translations = [0]
+                if should_pad:
+                    lower_distance = frac_coords[axis] * face_heights[axis]
+                    upper_distance = (1 - frac_coords[axis]) * face_heights[axis]
+                    if lower_distance <= padding:
+                        translations.append(+1)
+                    if upper_distance <= padding:
+                        translations.append(-1)
+                axis_translations.append(tuple(translations))
+
+            for image in itertools.product(*axis_translations):
+                if image == (0, 0, 0):
+                    continue
+                properties = dict(site.properties)
+                properties["pad_tag"] = 1
+                padded_sites.append(
+                    PeriodicSite(
+                        site.species,
+                        frac_coords + np.array(image),
+                        self.lattice,
+                        properties=properties,
+                        label=site.label,
+                        skip_checks=True,
+                    )
+                )
+
+        self._sites.extend(padded_sites)
+        return self
+
     def set_charge(self, new_charge: float = 0.0) -> Self:
         """Set the overall structure charge.
 
